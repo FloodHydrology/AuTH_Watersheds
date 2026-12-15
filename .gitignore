@@ -53,3 +53,7 @@ rsconnect/
 src/*.o
 src/*.so
 src/*.dll
+
+# Project data (large rasters; not tracked)
+data/
+Rplots.pdf
