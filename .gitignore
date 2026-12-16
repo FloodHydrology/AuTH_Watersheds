@@ -57,3 +57,6 @@ src/*.dll
 # Project data (large rasters; not tracked)
 data/
 Rplots.pdf
+
+# Reference papers (copyrighted PDFs; not tracked)
+papers/
