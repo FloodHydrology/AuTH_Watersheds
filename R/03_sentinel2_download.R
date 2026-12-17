@@ -1,19 +1,20 @@
 #-------------------------------------------------------------------------------
 # Title:   Download Sentinel-2 imagery around Storm Daniel for Pertouli
 # Purpose: Get every Sentinel-2 L2A scene over Pertouli from mid-July to
-#          mid-November 2023 (Storm Daniel: Sept 4-7, 2023). Clip each to the
+#          mid-November in 2023 (Storm Daniel: Sept 4-7, 2023) and in the
+#          storm-free control year 2022. Clip each to the
 #          forest boundary plus a 1 km buffer, reproject to EGSA87, and save as
-#          GeoTIFF for landslide mapping (R/04_landslide_candidates.R).
+#          GeoTIFF for landslide mapping (R/05_landslide_candidates.R).
 #
 # DATA SOURCES ------------------------------------------------------------------
 # 1. Copernicus Sentinel-2 Level-2A surface reflectance (ESA), modified
-#    Copernicus Sentinel data 2023. Accessed as cloud-optimized GeoTIFFs from
+#    Copernicus Sentinel data 2022-2023. Accessed as cloud-optimized GeoTIFFs from
 #    the Earth Search STAC catalog (Element 84, AWS Open Data):
 #      catalog:    https://earth-search.aws.element84.com/v1
 #      collection: sentinel-2-l2a
 #    No account needed. License: Copernicus open data license
-#    (free use, attribution "Contains modified Copernicus Sentinel data 2023").
-#    All scenes are MGRS tile 34SEJ, processing baseline 05.09.
+#    (free use, attribution "Contains modified Copernicus Sentinel data 2022-2023").
+#    All scenes are MGRS tile 34SEJ; processing baseline is saved per scene.
 # 2. Pertouli University Forest boundary (pertouli.shp, EPSG:2100), from
 #    Aris Kastridis (AUTh), Dec 2026.
 #
@@ -48,7 +49,11 @@ library(here)
 out_dir <- here("data", "sentinel2")
 dir.create(out_dir, recursive = TRUE, showWarnings = FALSE)
 
-date_range  <- "2023-07-15T00:00:00Z/2023-11-15T00:00:00Z"
+# Event year (2023) and a storm-free control year (2022) over the same calendar
+# window. The control year measures normal late-summer change (phenology, lower
+# sun angle, deeper terrain shadow) so it can be removed from the 2023 change.
+date_ranges <- c(event   = "2023-07-15T00:00:00Z/2023-11-15T00:00:00Z",
+                 control = "2022-07-15T00:00:00Z/2022-11-15T00:00:00Z")
 min_clear   <- 0.80
 bands       <- c(blue = "blue", green = "green", red = "red", nir = "nir",
                  swir16 = "swir16", swir22 = "swir22")
@@ -76,13 +81,17 @@ boundary_v <- vect(pertouli)
 # Search the catalog -----------------------------------------------------------
 search_bbox <- pertouli %>% st_buffer(1000) %>% st_transform(4326) %>% st_bbox()
 
-items <- stac("https://earth-search.aws.element84.com/v1") %>%
-  stac_search(collections = "sentinel-2-l2a",
-              bbox        = as.numeric(search_bbox),
-              datetime    = date_range,
-              limit       = 200) %>%
-  post_request() %>%
-  items_fetch()
+search_year <- function(range) {
+  stac("https://earth-search.aws.element84.com/v1") %>%
+    stac_search(collections = "sentinel-2-l2a",
+                bbox        = as.numeric(search_bbox),
+                datetime    = range,
+                limit       = 200) %>%
+    post_request() %>%
+    items_fetch()
+}
+items <- list(features = unlist(map(unname(date_ranges), ~ search_year(.x)$features),
+                                recursive = FALSE))
 
 # Helper: read one asset, crop in its native UTM grid, reproject to template
 read_asset <- function(feature, asset, method) {
@@ -103,6 +112,7 @@ catalog <- map_dfr(items$features, function(f) {
     id          = f$id,
     datetime    = f$properties$datetime,
     date        = as.Date(substr(f$properties$datetime, 1, 10)),
+    baseline    = f$properties$`s2:processing_baseline`,
     tile_cloud  = f$properties$`eo:cloud_cover`,
     clear_frac  = mean(v %in% scl_clear),
     nodata_frac = mean(v == 0)
@@ -113,10 +123,15 @@ catalog <- map_dfr(items$features, function(f) {
   group_by(date) %>%
   slice_max(clear_frac, n = 1, with_ties = FALSE) %>%
   ungroup() %>%
-  mutate(period = case_when(date <  as.Date("2023-09-04") ~ "pre",
-                            date <= as.Date("2023-09-07") ~ "storm",
-                            TRUE                          ~ "post"),
-         download = clear_frac >= min_clear & period != "storm")
+  mutate(year   = as.integer(year(date)),
+         role   = if_else(year == 2023, "event", "control"),
+         # Same calendar split in both years (storm: Sept 4-7)
+         md     = format(date, "%m-%d"),
+         period = case_when(md <  "09-04" ~ "pre",
+                            md <= "09-07" ~ "storm",
+                            TRUE          ~ "post"),
+         download = clear_frac >= min_clear & period != "storm") %>%
+  select(-md)
 
 # Pass 2: download bands for clear scenes ---------------------------------------
 catalog$file <- NA_character_
@@ -145,5 +160,5 @@ for (i in which(catalog$download)) {
 write_csv(catalog, file.path(out_dir, "scene_catalog.csv"))
 
 catalog %>%
-  select(date, period, tile_cloud, clear_frac, download) %>%
+  select(date, role, period, baseline, clear_frac, download) %>%
   print(n = Inf)

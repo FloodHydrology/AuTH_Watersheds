@@ -18,23 +18,47 @@ A collaboration between **Aris Kastridis** (Assistant Professor, Aristotle Unive
 
 **Sentinel-2 download.** Nate downloaded every clear Sentinel-2 scene over Pertouli from July to November 2023: 29 scenes that are at least 80% cloud-free inside the forest. Clear scenes exist on Sept 10 and 13, within a week of the storm. Script: [`R/03_sentinel2_download.R`](R/03_sentinel2_download.R).
 
-**First-pass landslide candidates.** We compared before (Aug 1 – Sept 3) and after (Sept 8 – Oct 15) composites, flagging pixels that lost vegetation (NDVI change) and brightened in the red band, on slopes of at least 15°. Each scar's initiation point is its highest point on the DEM. Script: [`R/04_landslide_candidates.R`](R/04_landslide_candidates.R).
+**First-pass landslide candidates (morning).** We compared before (Aug 1 – Sept 3) and after (Sept 8 – Oct 15) composites, flagging pixels that lost vegetation (NDVI change) and brightened in the red band, on slopes of at least 15°. This produced 487 candidates, but most weren't credible:
+- **Flood scour:** the strongest signal ran along stream channels. These are real Daniel effects, but not hillslope landslides.
+- **Lighting artifacts:** many small hillslope flags came from the lower sun and deeper shadows in the post-storm images.
 
 ![Before and after true colour](output/landslide_rgb_pre_post.png)
 
+**Refined candidates (afternoon).** Four changes:
+1. **Terrain layers from WhiteboxTools:** breached DEM, D8 and D-infinity flow accumulation, slope, plan curvature, TWI and HAND. Script: [`R/04_terrain_whitebox.R`](R/04_terrain_whitebox.R).
+2. **Valley-floor mask:** channels are cells with D8 catchment area of at least 10 ha. Pixels at or below 2 m height above the nearest channel (HAND) are removed.
+3. **Control year:** we downloaded 24 clear scenes from 2022, a storm-free year, for the same calendar windows. A candidate must show change in 2023 **and** change beyond the normal 2022 change. Requiring both removes the seasonal and lighting effects, and also stops artifacts in the 2022 images from creating false 2023 losses.
+4. **Minimum scar size:** raised from 2 to 3 pixels (300 m²).
+
+Script: [`R/05_landslide_candidates.R`](R/05_landslide_candidates.R).
+
+![Seasonal correction](output/landslide_seasonal_correction.png)
+
 ![Candidate landslides](output/landslide_candidates_map.png)
 
-This produced 487 candidates, 129 of them inside the forest. Most are **not yet credible**:
-- The strongest signal is flood scour along stream channels: real Daniel effects, but not hillslope landslides.
-- Many small hillslope flags are probably lighting artifacts, because the post-storm images have a lower sun and deeper shadows on steep slopes.
+This left **91 candidates, 25 of them inside the forest.** They are still unverified.
+
+**Verification app.** A Shiny app for checking each candidate by eye. For each one it shows:
+- before and after Sentinel-2 images;
+- excess NDVI change;
+- a zoomable high-resolution basemap;
+- a Google Earth link for historical imagery.
+
+You record a verdict (landslide / channel or debris flow / not a landslide / unsure), whether a road is visibly involved, and notes. You can click the map to correct an initiation point or to add a landslide the detection missed. Verdicts save to `output/landslides/verification.csv`. Run it with `shiny::runApp("app/verify_landslides")`.
 
 #### Parking downhill
-- **Control year:** repeat the comparison for 2022, which had no storm, to measure normal seasonal and lighting change and set the thresholds from it.
-- **Channel vs. hillslope:** use flow accumulation (WhiteboxTools) to tag candidates as channel scour or hillslope failure. Only hillslope initiation points go into the road regression.
-- **Minimum scar size:** raise it from 2 to about 3–4 pixels.
-- **Checking tool:** build a web app for checking each candidate by eye.
-- **Ask Aris:** the road layer; the DEM's acquisition year; any post-Daniel drone or aerial imagery or field notes.
-- **Consider contacting Valkaniotis** about the Daniel inventory for Pertouli.
+- **Verify the 25 candidates inside the forest** with the app, then the 66 outside it.
+- **Record misses as you go.** The excess red-band threshold is strict (0.36) because 2022 was noisy in that band. If verification finds many missed slides, loosen it.
+- **Check the 10 ha mask.** Debris flows in channels smaller than 10 ha aren't masked; label them "channel/debris flow" in the app. If they dominate, try a 5 ha threshold.
+- **Next analysis:** build the regression dataset once the road layer arrives.
+  - **Presences:** verified initiation points.
+  - **Absences:** random points outside scars and outside the valley floor.
+  - **Predictors:** slope, plan curvature, TWI (already computed) and distance to road. Also consider an "above/below road" term or the road-drainage contributing area.
+- **Ask Aris:**
+  - the road layer, and when the roads were built;
+  - the DEM's acquisition year (does it predate Ianos in 2020?);
+  - any post-Daniel drone, aerial or field data.
+- **Consider contacting Valkaniotis or Papathanassiou** (AUTh Geology) about their Daniel inventory for Pertouli. It would give an independent accuracy check.
 
 ### 2026-12-15
 
