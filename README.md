@@ -44,20 +44,38 @@ This left **91 candidates, 25 of them inside the forest.** They are still unveri
 - a zoomable high-resolution basemap;
 - a Google Earth link for historical imagery.
 
-You record a verdict (landslide / channel or debris flow / not a landslide / unsure), whether a road is visibly involved, and notes. You can click the map to correct an initiation point or to add a landslide the detection missed. Verdicts save to `output/landslides/verification.csv`. Run it with `shiny::runApp("app/verify_landslides")`.
+You record a verdict (landslide / channel or debris flow / not a landslide / unsure), whether a road is visibly involved, and notes. You can click the map to correct an initiation point or to add a landslide the detection missed. Verdicts save to `output/landslides/verification.csv`.
+
+![Verification app](output/verification_app_screenshot.png)
+
+**To open the app:**
+1. Open `AuTH_Watersheds.Rproj` in RStudio.
+2. Run `shiny::runApp("app/verify_landslides")` in the console, or open `app/verify_landslides/app.R` and click **Run App**.
+
+It needs the local `data/` folder, which isn't on GitHub, so it runs only on a machine that has the downloaded data.
 
 #### Parking downhill
-- **Verify the 25 candidates inside the forest** with the app, then the 66 outside it.
-- **Record misses as you go.** The excess red-band threshold is strict (0.36) because 2022 was noisy in that band. If verification finds many missed slides, loosen it.
-- **Check the 10 ha mask.** Debris flows in channels smaller than 10 ha aren't masked; label them "channel/debris flow" in the app. If they dominate, try a 5 ha threshold.
-- **Next analysis:** build the regression dataset once the road layer arrives.
-  - **Presences:** verified initiation points.
-  - **Absences:** random points outside scars and outside the valley floor.
-  - **Predictors:** slope, plan curvature, TWI (already computed) and distance to road. Also consider an "above/below road" term or the road-drainage contributing area.
+**Roadmap:** (1) improve the app → (2) verify landslide points → (3) compute terrain metrics at points → (4) fit the logistic regression.
+
+1. **App improvements:**
+   - **Chip contrast:** stretch each chip on its own. Forest chips are nearly black because the stretch is set by the whole scene.
+   - **Basemap date:** show the Esri image date. The basemap may predate Daniel; the first candidate shows no scar on it.
+2. **Verification:**
+   - Check the 25 candidates inside the forest, then the 66 outside it.
+   - **Misses:** record missed slides as you go. The excess red-band threshold is strict (0.36). If many slides are missed, loosen it.
+   - **Small channels:** debris flows in channels smaller than 10 ha aren't masked; label them "channel/debris flow." If they dominate, try 5 ha.
+3. **Terrain metrics:**
+   - **Presences:** verified initiation points.
+   - **Absences:** random points outside scars and the valley floor.
+   - **Predictors:** extract slope, plan curvature and TWI (already computed in `R/04`) plus road terms.
+4. **Model:**
+   - **Fit:** logistic regression of initiation on terrain + distance to road.
+   - **Road terms to consider:** whether a point sits above or below a road, and the contributing area a road funnels to it.
 - **Ask Aris:**
   - the road layer, and when the roads were built;
   - the DEM's acquisition year (does it predate Ianos in 2020?);
-  - any post-Daniel drone, aerial or field data.
+  - any post-Daniel drone, aerial or field data;
+  - a geologic map.
 - **Consider contacting Valkaniotis or Papathanassiou** (AUTh Geology) about their Daniel inventory for Pertouli. It would give an independent accuracy check.
 
 ### 2026-12-15
