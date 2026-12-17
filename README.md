@@ -10,6 +10,32 @@ A collaboration between **Aris Kastridis** (Assistant Professor, Aristotle Unive
 
 ## Progress log
 
+### 2026-12-17
+
+**New question: do unpaved roads drive landslides?** Storm Daniel (Sept 4–7, 2023) triggered thousands of landslides along the Pindus. We will map where landslides started at Pertouli and test, with logistic regression, whether distance to roads explains initiation after accounting for topography (slope, plan curvature, TWI). Aris will supply the road layer, and the DEM predates Daniel.
+
+**Literature.** [Valkaniotis et al. (2024)](https://doi.org/10.5592/CO/EUROENGEO.2024.163) mapped more than 3,000 Daniel landslides in western Thessaly from Sentinel-2, Planet and field surveys, and Pertouli lies inside their inventory. Their data aren't public. Two coauthors, Papathanassiou and Samara, are at AUTh Geology. Storm Ianos (2020) caused only a few landslides near Pertouli.
+
+**Sentinel-2 download.** Nate downloaded every clear Sentinel-2 scene over Pertouli from July to November 2023: 29 scenes that are at least 80% cloud-free inside the forest. Clear scenes exist on Sept 10 and 13, within a week of the storm. Script: [`R/03_sentinel2_download.R`](R/03_sentinel2_download.R).
+
+**First-pass landslide candidates.** We compared before (Aug 1 – Sept 3) and after (Sept 8 – Oct 15) composites, flagging pixels that lost vegetation (NDVI change) and brightened in the red band, on slopes of at least 15°. Each scar's initiation point is its highest point on the DEM. Script: [`R/04_landslide_candidates.R`](R/04_landslide_candidates.R).
+
+![Before and after true colour](output/landslide_rgb_pre_post.png)
+
+![Candidate landslides](output/landslide_candidates_map.png)
+
+This produced 487 candidates, 129 of them inside the forest. Most are **not yet credible**:
+- The strongest signal is flood scour along stream channels: real Daniel effects, but not hillslope landslides.
+- Many small hillslope flags are probably lighting artifacts, because the post-storm images have a lower sun and deeper shadows on steep slopes.
+
+#### Parking downhill
+- **Control year:** repeat the comparison for 2022, which had no storm, to measure normal seasonal and lighting change and set the thresholds from it.
+- **Channel vs. hillslope:** use flow accumulation (WhiteboxTools) to tag candidates as channel scour or hillslope failure. Only hillslope initiation points go into the road regression.
+- **Minimum scar size:** raise it from 2 to about 3–4 pixels.
+- **Checking tool:** build a web app for checking each candidate by eye.
+- **Ask Aris:** the road layer; the DEM's acquisition year; any post-Daniel drone or aerial imagery or field notes.
+- **Consider contacting Valkaniotis** about the Daniel inventory for Pertouli.
+
 ### 2026-12-15
 
 **DEMs for both forests.** Aris shared 5 m DEMs and boundary shapefiles for Pertouli and Taxiarchis. The DEM tiles had no projection, so we assigned Greek Grid (EGSA87, EPSG:2100) to them, as Aris confirmed. Script: [`R/01_plot_dems.R`](R/01_plot_dems.R).
