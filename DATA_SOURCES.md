@@ -17,9 +17,9 @@ The `data/` folder is not tracked in git. This file records where each dataset c
 
 - Newcomb, S. K., Van Kirk, R. W., Godsey, S. E., & Kraft, M. (2024). Alignment between water inputs and vegetation green-up reduces next year's runoff efficiency. *Hydrological Processes*, 38(6), e15211. https://doi.org/10.1002/hyp.15211
 - Newcomb et al. data and code (HydroShare): http://www.hydroshare.org/resource/ff0280d1fe87494ca2f08e1f7c25ca41. The three analysis scripts (`1_TimeTrendAnalysis.Rmd`, `2_VegetationWaterAlignment.Rmd`, `3_ModelSelectionValidation.Rmd`) were downloaded 2026-12-15 to `papers/newcomb2024_hydroshare/` (not tracked); their checksums match HydroShare's. They are a reference for our VWA calculation.
+- Valkaniotis, S., Taftsoglou, M., Papathanassiou, G., Samara, D., Zei, C., & Chatzitheodosiou, T. (2024). Development of a medicane-induced landslide inventory; case study of 2023 Cyclone Daniel, central Greece. *EUROENGEO 2024*. https://doi.org/10.5592/CO/EUROENGEO.2024.163 (method reference; their inventory is not public)
 
 ## Known limitations
 - The public snowMapper release is monthly, averaged over each massif. The daily 100 m maps described in the paper are not published.
 - Pertouli falls in the "Mt. Tzoumerka" massif (1,648 km²); about 2,250 of the forest's 3,289 ha overlap it. Treat the snow series as regional context for Pertouli, not as catchment-scale data.
 - The verification app (`app/verify_landslides`) streams basemap tiles from Esri World Imagery and OpenTopoMap and links to Google Earth Web. These are viewed in the browser only; nothing is downloaded or redistributed.
-- Valkaniotis, S., Taftsoglou, M., Papathanassiou, G., Samara, D., Zei, C., & Chatzitheodosiou, T. (2024). Development of a medicane-induced landslide inventory; case study of 2023 Cyclone Daniel, central Greece. *EUROENGEO 2024*. https://doi.org/10.5592/CO/EUROENGEO.2024.163 (method reference; their inventory is not public)
