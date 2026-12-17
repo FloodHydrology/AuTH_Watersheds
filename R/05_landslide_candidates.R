@@ -57,6 +57,7 @@
 #
 # Outputs: data/sentinel2/composites/*.tif   (before/after RGB, change layers;
 #                                             read by the verification app)
+#          (pre_bands.tif, post_bands.tif = 2023 composites, 6 bands)
 #          output/landslides/landslide_candidates.gpkg
 #                 layers: scars (polygons), initiation (points)
 #          output/landslides/landslide_candidates.csv
@@ -246,8 +247,8 @@ st_write(initiation_sf, gpkg, layer = "initiation", quiet = TRUE)
 write_csv(st_drop_geometry(scars), file.path(ls_dir, "landslide_candidates.csv"))
 
 wr <- function(r, name, ...) writeRaster(r, file.path(comp_dir, name), overwrite = TRUE, ...)
-wr(ev$pre[[c("red", "green", "blue")]],  "pre_rgb.tif")
-wr(ev$post[[c("red", "green", "blue")]], "post_rgb.tif")
+wr(ev$pre,  "pre_bands.tif")    # all six bands: true and false colour in the app
+wr(ev$post, "post_bands.tif")
 wr(c(excess_dndvi, excess_dred), "excess_change.tif",
    names = c("excess_dNDVI", "excess_dRedND"))
 

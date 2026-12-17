@@ -7,8 +7,11 @@
 #     shiny::runApp("app/verify_landslides")
 #
 # What you see for each candidate:
-#   - Before / after Sentinel-2 true colour (2023 composites) and excess dNDVI,
-#     with the scar outline (yellow) and initiation point (red)
+#   - Before / after Sentinel-2 2023 composites, in true colour or false colour
+#     (SWIR1-NIR-red: fresh bare soil/rock = pink-brown, forest = green), plus
+#     excess dNDVI, with the scar outline (yellow) and initiation point (red).
+#     Contrast is stretched per chip (shared by before and after so they stay
+#     comparable); a brightness slider adjusts it.
 #   - A zoomable high-resolution basemap (Esri World Imagery; image date varies,
 #     usually more recent than Sentinel-2 and much sharper)
 #   - A link that opens the spot in Google Earth Web (use its historical imagery
@@ -17,10 +20,15 @@
 # What you record (saved immediately to output/landslides/verification.csv):
 #   verdict: landslide | channel / debris flow | not a landslide | unsure
 #   road visibly involved (yes/no), notes, reviewer
-#   corrected initiation point: click the map to move it
-#   missed landslides: switch "Map click" to "Add missed landslide" and click
+#   corrected initiation point: press "Move initiation point", then click the map
+#   missed landslides: press "Add missed landslide", then click the map
 #
-# Keyboard: 1-4 = verdict, Enter = save & next, n / p = next / previous
+# Navigation: Prev / Next (or left / right arrow keys) step through every
+#   candidate, reviewed or not; "Next unreviewed" (key u) jumps ahead to the
+#   next one without a verdict. Revisiting a candidate loads its saved verdict;
+#   saving again overwrites it.
+# Keyboard: 1-4 = verdict, Enter = save & next, left/right (or p/n) =
+#           previous/next, u = next unreviewed
 #           (shortcuts are off while typing in a text box)
 #
 # Records are keyed by cand_id (initiation point on a 10 m grid), so they
@@ -38,20 +46,20 @@ library(here)
 # Data -------------------------------------------------------------------------
 ls_dir   <- here("output", "landslides")
 comp_dir <- here("data", "sentinel2", "composites")
-ver_file <- file.path(ls_dir, "verification.csv")
+ver_file <- Sys.getenv("VERIFY_FILE", file.path(ls_dir, "verification.csv"))  # env var used only by tests
 
 scars <- st_read(file.path(ls_dir, "landslide_candidates.gpkg"), "scars", quiet = TRUE)
 scars_ll <- st_transform(scars, 4326)
 
-pre_rgb  <- rast(file.path(comp_dir, "pre_rgb.tif"))
-post_rgb <- rast(file.path(comp_dir, "post_rgb.tif"))
+pre_all  <- rast(file.path(comp_dir, "pre_bands.tif"))
+post_all <- rast(file.path(comp_dir, "post_bands.tif"))
+display_bands <- list(tc = c("red", "green", "blue"),
+                      fc = c("swir16", "nir", "red"))
 excess   <- rast(file.path(comp_dir, "excess_change.tif"))[["excess_dNDVI"]]
 
 pertouli <- st_read(here("data", "DEM", "pertouli_DEM", "pertouli.shp"), quiet = TRUE) %>%
   st_set_crs(2100)
 
-# One stretch for all chips, so brightness is comparable before vs after
-rgb_lims <- quantile(values(pre_rgb), c(0.02, 0.98), na.rm = TRUE)
 
 verdicts <- c("Landslide (1)"              = "landslide",
               "Channel / debris flow (2)"  = "channel_debris_flow",
@@ -78,9 +86,22 @@ chip_window <- function(scar, pad = 150, min_half = 250) {
   ext(cx - half, cx + half, cy - half, cy + half)
 }
 
-plot_rgb_chip <- function(r, win, scar, pt, title) {
-  chip <- crop(r, win)
-  chip <- clamp((chip - rgb_lims[1]) / diff(rgb_lims), 0, 1) * 255
+# Per-chip stretch: 2-98% of each band over BOTH dates in the window, so the
+# before and after chips share one stretch and stay comparable
+chip_stretch <- function(win, bands) {
+  both <- c(crop(pre_all[[bands]], win), crop(post_all[[bands]], win))
+  map(bands, function(b) {
+    v <- values(both[[names(both) == b]])
+    quantile(v, c(0.02, 0.98), na.rm = TRUE)
+  }) %>% set_names(bands)
+}
+
+plot_rgb_chip <- function(r, win, bands, lims, bright, scar, pt, title) {
+  chip <- crop(r[[bands]], win)
+  for (i in seq_along(bands)) {
+    l <- lims[[bands[i]]]
+    chip[[i]] <- clamp(bright * (chip[[i]] - l[1]) / diff(l), 0, 1) * 255
+  }
   par(mar = c(0.5, 0.5, 2, 0.5))
   plotRGB(chip, r = 1, g = 2, b = 3, axes = FALSE, mar = c(0.5, 0.5, 2, 0.5))
   title(title, cex.main = 1.2)
@@ -107,8 +128,9 @@ $(document).on('keydown', function(e) {
   if (map[e.key]) {
     $('input[name=verdict][value=' + map[e.key] + ']').prop('checked', true).trigger('change');
   } else if (e.key === 'Enter') { $('#save').click(); }
-  else if (e.key === 'n') { $('#next').click(); }
-  else if (e.key === 'p') { $('#prev').click(); }
+  else if (e.key === 'n' || e.key === 'ArrowRight') { $('#next').click(); }
+  else if (e.key === 'p' || e.key === 'ArrowLeft')  { $('#prev').click(); }
+  else if (e.key === 'u') { $('#next_unrev').click(); }
 });
 "
 
@@ -120,18 +142,23 @@ ui <- page_sidebar(
     width = 340,
     textInput("reviewer", "Reviewer", value = ""),
     checkboxInput("forest_only", "Only candidates inside the forest", TRUE),
-    checkboxInput("unreviewed_only", "Only unreviewed", FALSE),
     selectInput("cand", "Candidate", choices = NULL),
-    layout_columns(actionButton("prev", "< Prev (p)"),
-                   actionButton("next", "Next (n) >")),
+    layout_columns(actionButton("prev", "← Prev", class = "btn-outline-primary"),
+                   actionButton("next", "Next →", class = "btn-outline-primary")),
+    actionButton("next_unrev", "Next unreviewed (u)", class = "btn-outline-secondary"),
+    strong(textOutput("position")),
     textOutput("progress"),
+    radioButtons("display", "Image",
+                 c("False colour (SWIR-NIR-red)" = "fc", "True colour" = "tc"),
+                 inline = FALSE),
+    sliderInput("bright", "Brightness", min = 0.5, max = 2.5, value = 1.2, step = 0.1),
     hr(),
     radioButtons("verdict", "Verdict", choices = verdicts, selected = character(0)),
     checkboxInput("road", "Road visibly involved", FALSE),
     textAreaInput("notes", "Notes", rows = 3),
-    radioButtons("click_mode", "Map click",
-                 c("Move initiation point" = "move",
-                   "Add missed landslide"  = "add"), inline = FALSE),
+    layout_columns(actionButton("arm_move", "Move initiation point", class = "btn-warning"),
+                   actionButton("reset_pt", "Reset point")),
+    actionButton("arm_add", "Add missed landslide", class = "btn-info"),
     actionButton("save", "Save & next (Enter)", class = "btn-primary"),
     textOutput("status")
   ),
@@ -154,12 +181,25 @@ server <- function(input, output, session) {
 
   ver     <- reactiveVal(read_ver())
   clicked <- reactiveVal(NULL)   # corrected initiation point (EPSG:2100)
+  mode    <- reactiveVal("none") # what the next map click does: none / move / add
+
+  observeEvent(input$arm_move, {
+    mode("move")
+    output$status <- renderText("Click the map at the initiation point.")
+  })
+  observeEvent(input$arm_add, {
+    mode("add")
+    output$status <- renderText("Click the map at the missed landslide's initiation point.")
+  })
+  observeEvent(input$reset_pt, {
+    clicked(NULL); mode("none")
+    output$status <- renderText("Initiation point reset to the detected one (not saved yet).")
+  })
 
   # Candidate list respecting filters
   cand_list <- reactive({
     s <- scars
     if (isTRUE(input$forest_only)) s <- filter(s, in_forest)
-    if (isTRUE(input$unreviewed_only)) s <- filter(s, !cand_id %in% ver()$cand_id)
     arrange(s, desc(area_m2))$cand_id
   })
 
@@ -178,6 +218,20 @@ server <- function(input, output, session) {
   }
   observeEvent(input[["next"]], step(1))
   observeEvent(input$prev, step(-1))
+  observeEvent(input$next_unrev, {
+    ids <- cand_list(); i <- match(input$cand, ids); if (is.na(i)) i <- 0
+    todo <- which(!ids %in% ver()$cand_id)
+    nxt  <- c(todo[todo > i], todo)[1]          # wrap around to the start
+    if (is.na(nxt)) output$status <- renderText("All candidates in this list are reviewed.")
+    else updateSelectInput(session, "cand", selected = ids[nxt])
+  })
+
+  output$position <- renderText({
+    ids <- cand_list(); i <- match(input$cand, ids)
+    rec <- filter(ver(), cand_id == input$cand)
+    sprintf("Candidate %d of %d · %s", i, length(ids),
+            if (nrow(rec) == 1) paste("saved verdict:", rec$verdict) else "not reviewed")
+  })
 
   cur <- reactive({
     req(input$cand)
@@ -187,7 +241,7 @@ server <- function(input, output, session) {
   # Load any saved record into the form when the candidate changes
   observeEvent(input$cand, {
     rec <- filter(ver(), cand_id == input$cand)
-    clicked(NULL)
+    clicked(NULL); mode("none")
     if (nrow(rec) == 1) {
       updateRadioButtons(session, "verdict", selected = rec$verdict)
       updateCheckboxInput(session, "road", value = isTRUE(rec$road_involved))
@@ -210,8 +264,12 @@ server <- function(input, output, session) {
     sprintf("Reviewed %d of %d candidates", sum(ids %in% ver()$cand_id), length(ids))
   })
 
-  output$pre  <- renderPlot({ s <- cur(); plot_rgb_chip(pre_rgb,  chip_window(s), s, init_pt(), "Aug 1 - Sep 3, 2023") })
-  output$post <- renderPlot({ s <- cur(); plot_rgb_chip(post_rgb, chip_window(s), s, init_pt(), "Sep 8 - Oct 15, 2023") })
+  chip <- reactive({
+    s <- cur(); win <- chip_window(s); bands <- display_bands[[input$display]]
+    list(s = s, win = win, bands = bands, lims = chip_stretch(win, bands))
+  })
+  output$pre  <- renderPlot({ k <- chip(); plot_rgb_chip(pre_all,  k$win, k$bands, k$lims, input$bright, k$s, init_pt(), "Aug 1 - Sep 3, 2023") })
+  output$post <- renderPlot({ k <- chip(); plot_rgb_chip(post_all, k$win, k$bands, k$lims, input$bright, k$s, init_pt(), "Sep 8 - Oct 15, 2023") })
   output$chg  <- renderPlot({ s <- cur(); plot_change_chip(chip_window(s), s, init_pt()) })
 
   output$info <- renderTable({
@@ -262,10 +320,13 @@ server <- function(input, output, session) {
   observeEvent(input$map_click, {
     xy <- st_transform(st_sfc(st_point(c(input$map_click$lng, input$map_click$lat)),
                               crs = 4326), 2100) %>% st_coordinates()
-    if (input$click_mode == "move") {
-      clicked(c(xy[1], xy[2]))
-      output$status <- renderText("Initiation point moved (not saved yet).")
+    if (mode() == "none") {
+      output$status <- renderText("Press 'Move initiation point' or 'Add missed landslide' first.")
+    } else if (mode() == "move") {
+      clicked(c(xy[1], xy[2])); mode("none")
+      output$status <- renderText("Initiation point moved (press Save to keep it).")
     } else {
+      mode("none")
       id  <- sprintf("MISSED_E%d_N%d", round(xy[1] / 10) * 10, round(xy[2] / 10) * 10)
       rec <- tibble(cand_id = id, verdict = "landslide", road_involved = input$road,
                     init_x = xy[1], init_y = xy[2],
@@ -294,9 +355,13 @@ server <- function(input, output, session) {
                   init_y = if (is.null(corrected)) NA_real_ else corrected[2],
                   notes = input$notes, reviewer = input$reviewer,
                   timestamp = format(Sys.time()))
+    old <- filter(ver(), cand_id == input$cand)
     v <- bind_rows(filter(ver(), cand_id != input$cand), rec)
     write_csv(v, ver_file); ver(v)
-    output$status <- renderText(sprintf("Saved %s as '%s'.", input$cand, input$verdict))
+    output$status <- renderText(
+      if (nrow(old) == 1 && old$verdict != input$verdict)
+        sprintf("Saved %s as '%s' (overwrote '%s').", input$cand, input$verdict, old$verdict)
+      else sprintf("Saved %s as '%s'.", input$cand, input$verdict))
     step(1)
   })
 }

@@ -58,8 +58,14 @@ It needs the local `data/` folder, which isn't on GitHub, so it runs only on a m
 **Roadmap:** (1) improve the app → (2) verify landslide points → (3) compute terrain metrics at points → (4) fit the logistic regression.
 
 1. **App improvements:**
-   - **Chip contrast:** stretch each chip on its own. Forest chips are nearly black because the stretch is set by the whole scene.
-   - **Basemap date:** show the Esri image date. The basemap may predate Daniel; the first candidate shows no scar on it.
+   - **Done:**
+     - per-chip contrast;
+     - a false-colour view (SWIR–NIR–red), where fresh scars show bright magenta;
+     - a brightness slider;
+     - buttons to move or reset the initiation point and to add a missed landslide;
+     - Prev/Next with the arrow keys, plus "Next unreviewed" (key u);
+     - re-saving overwrites an earlier verdict.
+   - **Still to do:** show the Esri image date. The basemap may predate Daniel; the first candidate shows no scar on it.
 2. **Verification:**
    - Check the 25 candidates inside the forest, then the 66 outside it.
    - **Misses:** record missed slides as you go. The excess red-band threshold is strict (0.36). If many slides are missed, loosen it.
