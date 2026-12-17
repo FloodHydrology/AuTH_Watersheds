@@ -64,7 +64,17 @@ It needs the local `data/` folder, which isn't on GitHub, so it runs only on a m
      - a brightness slider;
      - buttons to move or reset the initiation point and to add a missed landslide;
      - Prev/Next with the arrow keys, plus "Next unreviewed" (key u);
-     - re-saving overwrites an earlier verdict.
+     - re-saving overwrites an earlier verdict;
+     - chips and basemap zoom to each scar's size, with a zoom-out slider.
+   - **Status at end of day:** 28 candidates checked: 6 landslides, 13 not landslides, 9 unsure. Revisit the unsure ones with the new zoom.
+   - **Nate's observation: scar areas are biased.** Large slides are undermapped and small slides are overmapped.
+     - **Small slides:** a slide only a few metres wide lights up whole 10 m pixels, which the reprojection then smooths. The 3-pixel minimum also sets a 300 m² floor.
+     - **Large slides:** patchy interiors, debris and shadow fall below the strict thresholds.
+     - **Why it matters for the regression:** areas aren't used, but if a large scar's top is missed, its initiation point sits too low.
+     - **Fixes:**
+       - Grow scars from strict seed pixels into neighbours that pass looser thresholds (two-level thresholding).
+       - Avoid bilinear smoothing, by working in the native UTM grid or using nearest-neighbour resampling.
+       - Correct initiation points in the app while verifying.
    - **Still to do:** show the Esri image date. The basemap may predate Daniel; the first candidate shows no scar on it.
 2. **Verification:**
    - Check the 25 candidates inside the forest, then the 66 outside it.

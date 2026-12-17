@@ -78,11 +78,19 @@ read_ver <- function() {
 }
 
 # Chip plotting ----------------------------------------------------------------
-chip_window <- function(scar, pad = 150, min_half = 250) {
+# Window scales with the scar: half-width = 1.5 x the scar's longest side
+# + 30 m (minimum 80 m, i.e. a 160 m / 16-pixel chip), times the zoom-out
+# factor from the slider. Small slides fill the chip; large ones keep context.
+scar_half <- function(scar, zoom_out = 1, min_half = 80) {
+  bb   <- st_bbox(scar)
+  span <- max(bb["xmax"] - bb["xmin"], bb["ymax"] - bb["ymin"])
+  unname(max(min_half, 1.5 * span + 30) * zoom_out)
+}
+
+chip_window <- function(scar, zoom_out = 1) {
   bb <- st_bbox(scar)
   cx <- mean(bb[c("xmin", "xmax")]); cy <- mean(bb[c("ymin", "ymax")])
-  half <- max(min_half, (bb["xmax"] - bb["xmin"]) / 2 + pad,
-              (bb["ymax"] - bb["ymin"]) / 2 + pad)
+  half <- scar_half(scar, zoom_out)
   ext(cx - half, cx + half, cy - half, cy + half)
 }
 
@@ -152,6 +160,7 @@ ui <- page_sidebar(
                  c("False colour (SWIR-NIR-red)" = "fc", "True colour" = "tc"),
                  inline = FALSE),
     sliderInput("bright", "Brightness", min = 0.5, max = 2.5, value = 1.2, step = 0.1),
+    sliderInput("zoom_out", "Zoom out (x; 1 = fit to scar)", min = 0.5, max = 5, value = 1, step = 0.25),
     hr(),
     radioButtons("verdict", "Verdict", choices = verdicts, selected = character(0)),
     checkboxInput("road", "Road visibly involved", FALSE),
@@ -265,12 +274,12 @@ server <- function(input, output, session) {
   })
 
   chip <- reactive({
-    s <- cur(); win <- chip_window(s); bands <- display_bands[[input$display]]
+    s <- cur(); win <- chip_window(s, input$zoom_out); bands <- display_bands[[input$display]]
     list(s = s, win = win, bands = bands, lims = chip_stretch(win, bands))
   })
   output$pre  <- renderPlot({ k <- chip(); plot_rgb_chip(pre_all,  k$win, k$bands, k$lims, input$bright, k$s, init_pt(), "Aug 1 - Sep 3, 2023") })
   output$post <- renderPlot({ k <- chip(); plot_rgb_chip(post_all, k$win, k$bands, k$lims, input$bright, k$s, init_pt(), "Sep 8 - Oct 15, 2023") })
-  output$chg  <- renderPlot({ s <- cur(); plot_change_chip(chip_window(s), s, init_pt()) })
+  output$chg  <- renderPlot({ k <- chip(); plot_change_chip(k$win, k$s, init_pt()) })
 
   output$info <- renderTable({
     s <- st_drop_geometry(cur())
@@ -304,7 +313,10 @@ server <- function(input, output, session) {
   observe({
     s  <- st_transform(cur(), 4326)
     p  <- st_transform(st_sfc(st_point(init_pt()), crs = 2100), 4326) %>% st_coordinates()
-    bb <- st_bbox(st_buffer(st_transform(cur(), 4326), 150))
+    # Basemap framed to the same window as the chips
+    e  <- as.vector(chip_window(cur(), input$zoom_out))   # xmin, xmax, ymin, ymax
+    bb <- st_bbox(c(xmin = e[[1]], ymin = e[[3]], xmax = e[[2]], ymax = e[[4]]), crs = st_crs(2100)) %>%
+      st_as_sfc() %>% st_transform(4326) %>% st_bbox()
     others <- filter(scars_ll, cand_id != input$cand)
     leafletProxy("map") %>%
       clearGroup("cand") %>%
